@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  # PostgreSQL数据库
+  db:
+    image: postgres:15-alpine
+    container_name: movies_db
+    environment:
+      POSTGRES_DB: movies_db
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d movies_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - movies_network
+
+  # 应用服务
+  app:
+    build: .
+    container_name: movies_api
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - ENVIRONMENT=production
+      - DB_URL=postgres://app:app@db:5432/movies_db?sslmode=disable
+      - AUTH_TOKEN=${AUTH_TOKEN:-test-token}
+      - BOXOFFICE_URL=${BOXOFFICE_URL:-https://mock.apifox.com/m1/4288164-0-default}
+      - BOXOFFICE_API_KEY=${BOXOFFICE_API_KEY:-test-api-key}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - movies_network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+
+networks:
+  movies_network:
+    driver: bridge
+
